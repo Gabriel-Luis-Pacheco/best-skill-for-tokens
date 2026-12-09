@@ -1,0 +1,4 @@
+interface:
+  display_name: "Token Efficiency Engineering"
+  short_description: "Optimize LLM costs, context, routing, tools, and workflows"
+  default_prompt: "Use $token-efficiency-engineering to audit and optimize this AI workflow for cost, tokens, latency, and quality."
