@@ -96,9 +96,10 @@ python scripts/cost_report.py examples/usage.jsonl \
   --rates examples/rates.example.json --json
 ```
 
-Run tests:
+Validate the skill package and run tests:
 
 ```bash
+python scripts/validate_skill.py .
 python -m unittest discover -s tests -v
 ```
 
