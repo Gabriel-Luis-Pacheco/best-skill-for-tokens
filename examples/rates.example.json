@@ -1,0 +1,17 @@
+{
+  "openai/example-small": {
+    "input_per_1m_usd": 0.2,
+    "cached_input_per_1m_usd": 0.02,
+    "output_per_1m_usd": 1.0
+  },
+  "openai/example-medium": {
+    "input_per_1m_usd": 1.0,
+    "cached_input_per_1m_usd": 0.1,
+    "output_per_1m_usd": 5.0
+  },
+  "openai/example-advanced": {
+    "input_per_1m_usd": 3.0,
+    "cached_input_per_1m_usd": 0.3,
+    "output_per_1m_usd": 15.0
+  }
+}
