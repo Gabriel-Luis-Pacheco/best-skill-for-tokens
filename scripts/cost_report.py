@@ -59,12 +59,16 @@ def normalize_record(raw: Any, line_no: int) -> dict[str, Any]:
     if not all(isinstance(x, str) and x.strip() for x in (provider, model, task_id)):
         raise UsageError(f"line {line_no}: provider, model, and task_id must be non-empty strings")
 
+    success = raw.get("success", False)
+    if not isinstance(success, bool):
+        raise UsageError(f"line {line_no}: success must be a boolean")
+
     record: dict[str, Any] = {
         "task_id": task_id.strip(),
         "stage": str(raw.get("stage") or "unspecified"),
         "provider": provider.strip(),
         "model": model.strip(),
-        "success": bool(raw.get("success", False)),
+        "success": success,
     }
     for field in TOKEN_FIELDS:
         record[field] = _non_negative_int(raw.get(field, 0), field, line_no)
@@ -122,11 +126,15 @@ def load_rates(path: Path | None) -> dict[str, dict[str, Decimal]]:
     return rates
 
 
-def calculate_record_cost(record: dict[str, Any], rates: dict[str, dict[str, Decimal]]) -> Decimal | None:
+def calculate_record_cost(
+    record: dict[str, Any], rates: dict[str, dict[str, Decimal]]
+) -> tuple[Decimal, bool]:
+    """Return known USD cost and whether model token rates were available."""
     key = f"{record['provider']}/{record['model']}"
     rate = rates.get(key)
+    known_external_cost = sum((record[field] for field in COST_FIELDS), Decimal("0"))
     if rate is None:
-        return None
+        return known_external_cost, False
     uncached_input = record["input_tokens"] - record["cached_input_tokens"]
     million = Decimal("1000000")
     token_cost = (
@@ -134,7 +142,7 @@ def calculate_record_cost(record: dict[str, Any], rates: dict[str, dict[str, Dec
         + Decimal(record["cached_input_tokens"]) * rate["cached_input_per_1m_usd"]
         + Decimal(record["output_tokens"]) * rate["output_per_1m_usd"]
     ) / million
-    return token_cost + sum((record[field] for field in COST_FIELDS), Decimal("0"))
+    return token_cost + known_external_cost, True
 
 
 def build_report(records: list[dict[str, Any]], rates: dict[str, dict[str, Decimal]]) -> dict[str, Any]:
@@ -155,19 +163,19 @@ def build_report(records: list[dict[str, Any]], rates: dict[str, dict[str, Decim
 
         key = f"{record['provider']}/{record['model']}"
         calls_by_model[key] += 1
-        cost = calculate_record_cost(record, rates)
-        if cost is None:
-            unpriced_calls += 1
-        else:
+        cost, token_priced = calculate_record_cost(record, rates)
+        if token_priced:
             priced_calls += 1
-            known_cost += cost
-            costs_by_model[key] += cost
-            task_costs[record["task_id"]] += cost
+        else:
+            unpriced_calls += 1
+        known_cost += cost
+        costs_by_model[key] += cost
+        task_costs[record["task_id"]] += cost
 
         if record["success"]:
             successful_tasks.add(record["task_id"])
 
-    cost_complete = bool(rates) and unpriced_calls == 0
+    token_pricing_complete = bool(rates) and unpriced_calls == 0
     cost_per_success = (
         known_cost / Decimal(len(successful_tasks)) if successful_tasks and rates else None
     )
@@ -186,7 +194,7 @@ def build_report(records: list[dict[str, Any]], rates: dict[str, dict[str, Decim
             str(cost_per_success.quantize(Decimal("0.000001")))
             if cost_per_success is not None else None
         ),
-        "cost_is_complete": cost_complete,
+        "model_token_pricing_complete": token_pricing_complete,
         "priced_calls": priced_calls,
         "unpriced_calls": unpriced_calls,
         "cost_by_model_usd": {
@@ -199,7 +207,8 @@ def build_report(records: list[dict[str, Any]], rates: dict[str, dict[str, Decim
             "Known cost may be partial when calls have no matching rate-card entry.",
             "Reasoning tokens are informational and are not added to output tokens.",
             "Tool, infrastructure, and other costs are included only when supplied per record.",
-            "Cost per successful task includes all priced attempts linked to task IDs that eventually succeeded."
+            "Cost per successful task divides all known spend in the observed cohort by unique successful task IDs; include complete cohorts for fair comparisons.",
+            "Model token pricing completeness does not guarantee that external tools or infrastructure were fully instrumented."
         ],
     }
 
@@ -221,7 +230,7 @@ def print_text_report(report: dict[str, Any]) -> None:
     print(f"Known cost (USD):        ${report['known_cost_usd']}")
     cps = report["cost_per_successful_task_usd"]
     print(f"Cost / successful task:  ${cps}" if cps is not None else "Cost / successful task:  n/a")
-    print(f"Cost complete:           {report['cost_is_complete']}")
+    print(f"Model token pricing:     {report['model_token_pricing_complete']}")
     print(f"Priced / unpriced calls: {report['priced_calls']} / {report['unpriced_calls']}")
 
     if report["cost_by_model_usd"]:
