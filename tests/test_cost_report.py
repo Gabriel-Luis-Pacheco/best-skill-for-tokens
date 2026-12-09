@@ -72,7 +72,24 @@ class CostReportTests(unittest.TestCase):
         }, 1)
         report = build_report([record], {})
         self.assertEqual(report["unpriced_calls"], 1)
-        self.assertFalse(report["cost_is_complete"])
+        self.assertFalse(report["model_token_pricing_complete"])
+
+    def test_known_external_cost_is_counted_even_without_model_rate(self):
+        record = normalize_record({
+            "task_id": "t1", "provider": "p", "model": "unknown",
+            "input_tokens": 10, "success": True, "tool_cost_usd": 0.25
+        }, 1)
+        report = build_report([record], {})
+        self.assertEqual(report["known_cost_usd"], "0.250000")
+        self.assertEqual(report["unpriced_calls"], 1)
+        self.assertFalse(report["model_token_pricing_complete"])
+
+    def test_success_must_be_boolean(self):
+        with self.assertRaises(UsageError):
+            normalize_record({
+                "task_id": "t1", "provider": "p", "model": "m",
+                "input_tokens": 1, "success": "false"
+            }, 1)
 
     def test_load_jsonl(self):
         with tempfile.TemporaryDirectory() as tmp:
