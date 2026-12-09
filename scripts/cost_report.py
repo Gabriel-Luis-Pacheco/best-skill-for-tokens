@@ -138,9 +138,9 @@ def calculate_record_cost(
     uncached_input = record["input_tokens"] - record["cached_input_tokens"]
     million = Decimal("1000000")
     token_cost = (
-        Decimal(uncached_input) * rate["input_per_1m_usd"]
-        + Decimal(record["cached_input_tokens"]) * rate["cached_input_per_1m_usd"]
-        + Decimal(record["output_tokens"]) * rate["output_per_1m_usd"]
+        Decimal(uncached_input) * Decimal(str(rate["input_per_1m_usd"]))
+        + Decimal(record["cached_input_tokens"]) * Decimal(str(rate["cached_input_per_1m_usd"]))
+        + Decimal(record["output_tokens"]) * Decimal(str(rate["output_per_1m_usd"]))
     ) / million
     return token_cost + known_external_cost, True
 
